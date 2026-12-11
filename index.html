@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J396 Submissions Tracker</title><meta name="claude:search" content="Submissions tracker for a construction project. Search submissions by building, level and type, view drawings as PDF and download PDF or CAD files, with previous versions and latest updates.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mut:#6b7280;--line:#e5e7eb;--acc:#0f5c8c}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#12324a;color:#fff;padding:18px 24px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.8}
+main{max-width:1300px;margin:0 auto;padding:18px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:120px}
+.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.bar input,.bar select{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit}
+.bar input{flex:1;min-width:240px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eef2f6;font-size:12px;text-transform:uppercase;color:#374151;cursor:pointer;user-select:none}
+tr.sub{cursor:pointer}tr.sub:hover{background:#f3f8fc}tr.det td{background:#fafbfc;padding:12px 16px}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#e5e7eb}
+.sA{background:#d1fae5;color:#065f46}.sB{background:#dbeafe;color:#1e40af}.sC{background:#fef3c7;color:#92400e}.sD{background:#fee2e2;color:#991b1b}.sN{background:#f3f4f6;color:#6b7280}.sU{background:#ede9fe;color:#5b21b6}
+.btn{display:inline-block;padding:4px 10px;margin:2px;border-radius:5px;border:1px solid var(--acc);color:var(--acc);background:#fff;text-decoration:none;font-size:12px;cursor:pointer}
+.btn.p{background:var(--acc);color:#fff}.btn[disabled]{opacity:.35;pointer-events:none;border-color:#9ca3af;color:#9ca3af}
+.dw{width:100%;border:1px solid var(--line)}.dw th{cursor:default}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:9}#viewer .box{position:absolute;inset:3% 3%;background:#fff;border-radius:8px;display:flex;flex-direction:column}
+#viewer .top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}#viewer iframe{flex:1;border:0;width:100%}
+.new{background:#dc2626;color:#fff;font-size:10px}.mut{color:var(--mut);font-size:12px}tr.cur td{background:#f0f7ff}h4{margin:6px 0}
+.recent{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:12px}.recent ul{margin:6px 0 0;padding-left:18px}
+.legend{color:var(--mut);font-size:12px;margin-top:10px}
+</style></head><body>
+<header><h1 id="ptitle"></h1></header>
+<main>
+<div class="stats" id="stats"></div>
+<div class="recent"><b>Recent updates</b><ul id="recent"></ul></div>
+<div class="bar">
+<input id="q" placeholder="Search building (e.g. 004), level, type, drawing no....">
+<select id="fd"><option value="">All packages</option></select>
+<select id="fb"><option value="">All building types</option></select>
+<select id="fs"><option value="">All</option></select>
+</div>
+<table><thead><tr>
+<th data-k="no">No.</th><th data-k="type">Type</th><th data-k="buildings">Building(s)</th><th data-k="level">Level</th>
+<th data-k="rev">Rev</th><th>Version</th><th>Download</th>
+</tr></thead><tbody id="tb"></tbody></table>
+<p class="legend">Click a row to see its latest drawings and previous versions. NEW = updated in the last 7 days.</p>
+</main>
+<div id="viewer"><div class="box"><div class="top"><b id="vt"></b><span><a class="btn p" id="vd" download>Download PDF</a> <button class="btn" onclick="closeV()">Close ✕</button></span></div><iframe id="vf"></iframe></div></div>
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+// Dates and response codes are intentionally NOT shown. "date" in data is used only to order updates.
+const P=window.PROJECT||{},NEWDAYS=7;
+const dt=r=>r.date||r.submitted||'';
+const S=(window.SUBMISSIONS||[]).map(x=>{const revs=[...(x.revisions||[])].sort((a,b)=>String(dt(a)).localeCompare(String(dt(b)))).map((r,i)=>({...r,upd:i?`Update ${i}`:'Original'})).reverse();const L=revs[0]||{};
+ return {...x,revs,rev:L.rev,upd:L.upd,remarks:L.remarks,zip:L.zip||{},drawings:L.drawings||[],updated:dt(L),state:revs.length?'Uploaded':'Not submitted yet'}});
+document.getElementById('ptitle').textContent=`${P.code||''} ${P.name||''} — Submissions Tracker`;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isNew=d=>d&&(Date.now()-new Date(d))/864e5<=NEWDAYS;
+const U=p=>String(p||'').split('/').map(encodeURIComponent).join('/');
+// Zips are built in the browser from the drawing files, so no zip files are stored.
+const zb=(no,i,kind,label,p)=>`<button class="btn${p?' p':''}" onclick="event.stopPropagation();zipDl('${esc(no)}',${i},'${kind}',this)">${label}</button>`;
+async function zipDl(no,i,kind,btn){const x=S.find(y=>y.no===no),r=x.revs[i],t=btn.textContent;try{const z=new JSZip();const ds=r.drawings||[];let k=0;for(const w of ds){for(const [f,ok] of [[w.pdf,kind!=='cad'],[w.cad,kind!=='pdf']]){if(!ok||!f)continue;btn.textContent=`${++k}…`;const res=await fetch(U(f));if(!res.ok)throw new Error(f);z.file((kind==='all'?(f.endsWith('.pdf')?'PDF/':'CAD/'):'')+f.split('/').pop(),await res.blob())}}btn.textContent='Zipping…';const b=await z.generateAsync({type:'blob'});const l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=`${no}_${r.upd.replace(' ','')}_${kind==='all'?'PDF+CAD':kind.toUpperCase()}.zip`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),6e4)}catch(e){btn.textContent='Error';console.error(e);setTimeout(()=>btn.textContent=t,3000);return}btn.textContent=t}
+const zips=(x,i)=>x.revs[i]&&(x.revs[i].drawings||[]).length?zb(x.no,i,'pdf','PDF')+zb(x.no,i,'cad','CAD')+zb(x.no,i,'all','Both',1):'<a class="btn" disabled>PDF</a><a class="btn" disabled>CAD</a><a class="btn" disabled>Both</a>';
+const a=(href,label,p)=>href?`<a class="btn${p?' p':''}" href="${esc(U(href))}" download>${label}</a>`:`<a class="btn" disabled>${label}</a>`;
+function fill(id,k){[...new Set(S.map(x=>x[k]).filter(Boolean))].sort().forEach(v=>$(id).insertAdjacentHTML('beforeend',`<option>${esc(v)}</option>`))}
+fill('fd','section');fill('fb','type');fill('fs','state');
+function stats(){const n=S.reduce((t,x)=>t+x.drawings.length,0);
+$('stats').innerHTML=[['Submissions',S.length],['With drawings',S.filter(x=>x.revs.length).length],['Not submitted yet',S.filter(x=>!x.revs.length).length],['Drawings (latest)',n],['Updated recently',S.filter(x=>isNew(x.updated)).length]].map(([l,v])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')}
+function recent(){const ev=[];S.forEach(x=>x.revs.forEach(r=>ev.push([dt(r),x.no,`${x.type} · ${x.buildings} · ${x.level} — ${r.upd}`])));
+ev.sort((p,q)=>String(q[0]).localeCompare(String(p[0])));$('recent').innerHTML=ev.slice(0,8).map(e=>`<li><a href="#" onclick="openSub('${esc(e[1])}');return false">${esc(e[1])}</a> — ${esc(e[2])}</li>`).join('')||'<li>No updates yet.</li>'}
+function dwTable(ds){return `<table class="dw"><thead><tr><th>Drawing No.</th><th>Title</th><th>Rev</th><th>View / Download</th></tr></thead><tbody>${ds.map(w=>`<tr><td>${esc(w.no)}</td><td>${esc(w.title)}</td><td>${esc(w.rev)}</td><td>${w.pdf?`<button class="btn p" onclick='view(${JSON.stringify(w.pdf)},${JSON.stringify(w.no+" Rev "+w.rev)})'>View PDF</button>`:'<a class="btn" disabled>View PDF</a>'}${a(w.pdf,'PDF')}${a(w.cad,'DWG')}</td></tr>`).join('')}</tbody></table>`}
+let sortK='no',sortD=1,open=new Set();
+function render(){const q=$('q').value.toLowerCase().trim(),d=$('fd').value,b=$('fb').value,s=$('fs').value;
+const rows=S.filter(x=>(!d||x.section===d)&&(!b||x.type===b)&&(!s||x.state===s)&&(!q||JSON.stringify(x.revisions).concat(x.no,x.title,x.buildings,x.type,x.level).toLowerCase().includes(q)))
+.sort((x,y)=>String(x[sortK]||'').localeCompare(String(y[sortK]||''),undefined,{numeric:true})*sortD);
+$('tb').innerHTML=rows.map(x=>{let h=`<tr class="sub" data-no="${esc(x.no)}"><td><b>${esc(x.no)}</b>${isNew(x.updated)?' <span class="badge new">NEW</span>':''}</td><td>${esc(x.type)}</td><td>${esc(x.buildings)}</td><td>${esc(x.level)}</td><td>${x.revs.length?`<b>${esc(x.rev)}</b>`:''}</td><td>${x.revs.length?`<span class="badge ${x.revs.length>1?'sB':'sA'}">${esc(x.upd)}</span>${x.revs.length>1?` <span class="mut">(${x.revs.length} versions)</span>`:''}`:'<span class="badge sN">Not submitted yet</span>'}</td><td onclick="event.stopPropagation()">${zips(x,0)}</td></tr>`;
+if(open.has(x.no)){h+=`<tr class="det"><td colspan="7">${x.revs.length?`<h4>Latest — ${esc(x.upd)} (Rev ${esc(x.rev)})</h4>`:'<p class=mut>Not submitted yet — files will appear here once uploaded.</p>'}${x.remarks?`<p><b>Remarks:</b> ${esc(x.remarks)}</p>`:''}${x.drawings.length?dwTable(x.drawings):''}`;
+ if(x.revs.length>1)h+=`<h4>Previous versions</h4><table class="dw"><thead><tr><th>Version</th><th>Rev</th><th>Remarks</th><th>Files</th></tr></thead><tbody>${x.revs.slice(1).map((r,j)=>`<tr><td>${esc(r.upd)}</td><td>${esc(r.rev)}</td><td>${esc(r.remarks)}</td><td>${zips(x,j+1)}<details><summary>${(r.drawings||[]).length} drawings</summary>${dwTable(r.drawings||[])}</details></td></tr>`).join('')}</tbody></table>`;
+ h+='</td></tr>'}return h}).join('')||'<tr><td colspan="7">No submissions match.</td></tr>';
+document.querySelectorAll('tr.sub').forEach(r=>r.onclick=()=>{const n=r.dataset.no;open.has(n)?open.delete(n):open.add(n);render()})}
+function openSub(n){open.add(n);$('q').value=n;render()}
+function view(u,t){u=U(u);$('vf').src=u;$('vt').textContent=t;$('vd').href=u;$('viewer').style.display='block'}
+function closeV(){$('viewer').style.display='none';$('vf').src='about:blank'}
+document.addEventListener('keydown',e=>e.key==='Escape'&&closeV());
+document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{sortD=sortK===th.dataset.k?-sortD:1;sortK=th.dataset.k;render()});
+['q','fd','fb','fs'].forEach(i=>$(i).addEventListener('input',render));
+stats();recent();render();
+</script></body></html>
